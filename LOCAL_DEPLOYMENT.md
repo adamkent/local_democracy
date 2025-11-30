@@ -237,33 +237,19 @@ Frontend also uses hot-reload:
 
 ### Running Tests
 
-#### Backend Tests
+**Note**: Test files are not yet implemented. The testing frameworks (pytest, vitest) are installed and ready to use.
 
+To add tests:
+- Backend: Create `backend/tests/` directory and add test files
+- Frontend: Create `frontend/src/__tests__/` directory and add test files
+
+Once tests exist, run them with:
 ```bash
-# Run all tests
+# Backend
 docker-compose exec backend pytest
 
-# Run with coverage
-docker-compose exec backend pytest --cov=app --cov-report=html
-
-# Run specific test file
-docker-compose exec backend pytest tests/test_auth.py
-
-# Run with verbose output
-docker-compose exec backend pytest -v
-```
-
-#### Frontend Tests
-
-```bash
-# Citizen app tests
+# Frontend
 docker-compose exec frontend npm test
-
-# Admin portal tests
-docker-compose exec admin npm test
-
-# Run with coverage
-docker-compose exec frontend npm test -- --coverage
 ```
 
 ### Database Management
@@ -425,37 +411,18 @@ docker-compose up -d --build
 
 ## Testing Council Isolation
 
-1. Create two test users with different postcodes:
-   - User A: Postcode `CH46 1AA` (Wirral)
-   - User B: Postcode `L20 1AA` (Sefton)
+To test that users can only see their council's data:
 
-2. Log in as User A:
-   - Should see only Wirral vote cards
-   - Cannot access Sefton endpoints
+1. Change `MOCK_AUTH_COUNCIL_ID` in `backend/.env` to a different council (e.g., `E08000014` for Sefton)
+2. Restart backend: `docker-compose restart backend`
+3. Clear your browser cookies
+4. Sign in again
+5. You should only see vote cards for the new council
 
-3. Log in as User B:
-   - Should see only Sefton vote cards
-   - Cannot access Wirral endpoints
-
-4. Check audit logs:
-   ```bash
-   docker-compose exec db psql -U postgres -d local_democracy -c "SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT 10;"
-   ```
-
-## Performance Testing
-
-### Load Testing with Locust
-
+Check audit logs:
 ```bash
-# Install locust
-pip install locust
-
-# Run load test
-cd backend/tests
-locust -f load_test.py --host=http://localhost:8000
+docker-compose exec db psql -U postgres -d local_democracy -c "SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT 10;"
 ```
-
-Visit `http://localhost:8089` to configure and run the load test.
 
 ## Next Steps
 
@@ -465,8 +432,8 @@ Once you have the platform running locally:
 2. **Create a Vote**: Log into the admin portal and create your first vote card
 3. **Cast a Vote**: Use the citizen app to vote on the issue
 4. **View Analytics**: Check the admin dashboard for participation metrics
-5. **Review Code**: Familiarize yourself with the codebase structure
-6. **Run Tests**: Ensure all tests pass before making changes
+5. **Review Code**: Familiarise yourself with the codebase structure
+6. **Add Tests**: Create test files for new features you develop
 
 ## Getting Help
 

@@ -118,10 +118,10 @@ local_democracy/
 │   ├── Dockerfile                   # Admin container ✅
 │   └── .env.example                 # Environment template ✅
 │
-├── docker-compose.yml               # Orchestration ✅
-├── README.md                        # Project overview ✅
-├── LOCAL_DEPLOYMENT.md              # Deployment guide ✅
-├── GETTING_STARTED.md               # Quick start ✅
+├── docker-compose.yml               # Orchestration
+├── README.md                        # Project overview
+├── LOCAL_DEPLOYMENT.md              # Local setup with mock auth
+├── DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md    # Production deployment guide
 └── PROJECT_SUMMARY.md               # This file ✅
 ```
 
@@ -345,8 +345,8 @@ For production, you must:
 ## 📚 Documentation
 
 - **README.md**: High-level project overview and architecture
-- **LOCAL_DEPLOYMENT.md**: Detailed setup and troubleshooting
-- **GETTING_STARTED.md**: Quick start guide (5 minutes)
+- **LOCAL_DEPLOYMENT.md**: Local setup with mock authentication (no external APIs)
+- **DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md**: Production deployment with real GOV.UK One Login
 - **PROJECT_SUMMARY.md**: This file - complete feature list
 - **API Docs**: http://localhost:8000/docs (when running)
 
