@@ -236,12 +236,14 @@ async def mock_login(request: Request, db: Session = Depends(get_db)):
     NEVER use in production!
     """
     if not settings.MOCK_AUTH_ENABLED:
+        logger.error("Mock auth endpoint called but MOCK_AUTH_ENABLED=false")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Mock authentication is disabled"
         )
     
     logger.warning("⚠️  Using mock authentication - DEVELOPMENT ONLY")
+    logger.info(f"Mock auth config: council_id={settings.MOCK_AUTH_COUNCIL_ID}, postcode={settings.MOCK_AUTH_POSTCODE}")
     
     # Use mock credentials from settings
     user_sub = settings.MOCK_AUTH_USER_SUB
@@ -253,7 +255,7 @@ async def mock_login(request: Request, db: Session = Depends(get_db)):
     if not council:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Mock council {council_id} not found in database"
+            detail=f"Mock council {council_id} not found in database. Run: python -c \"from app.core.database import SessionLocal; from app.models.council import Council; db = SessionLocal(); db.add(Council(id='{council_id}', name='Test Council', display_name='Test Council', primary_colour='#1d70b8')); db.commit()\""
         )
     
     # Create or get mock user
@@ -271,6 +273,7 @@ async def mock_login(request: Request, db: Session = Depends(get_db)):
         db.add(user)
         db.commit()
         db.refresh(user)
+        logger.info(f"Created mock user: {user.email} for council {council_id}")
     
     # Store in session
     request.session["user_id"] = user.id
@@ -278,8 +281,8 @@ async def mock_login(request: Request, db: Session = Depends(get_db)):
     request.session["council_id"] = council_id
     request.session["user_role"] = user.role.value
     
-    return {
-        "message": "Mock authentication successful",
-        "user": user.to_dict(),
-        "council": council.to_dict()
-    }
+    logger.info(f"Mock user {user.email} logged in successfully")
+    
+    # Redirect to frontend (same as real auth flow)
+    frontend_url = settings.CORS_ORIGINS[0] if settings.CORS_ORIGINS else "http://localhost:3000"
+    return RedirectResponse(url=f"{frontend_url}/dashboard")

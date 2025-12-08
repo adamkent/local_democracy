@@ -4,6 +4,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import HomePage from './pages/HomePage';
 import VoteCardsPage from './pages/VoteCardsPage';
 import VoteCardDetailPage from './pages/VoteCardDetailPage';
+import VoteDetailPage from './pages/VoteDetailPage';
 import AuthSuccessPage from './pages/AuthSuccessPage';
 import Layout from './components/Layout';
 
@@ -37,8 +38,9 @@ function App() {
         <Layout>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/dashboard" element={<VoteCardsPage />} />
             <Route path="/vote-cards" element={<VoteCardsPage />} />
-            <Route path="/vote-cards/:id" element={<VoteCardDetailPage />} />
+            <Route path="/vote-cards/:id" element={<VoteDetailPage />} />
             <Route path="/auth/success" element={<AuthSuccessPage />} />
           </Routes>
         </Layout>

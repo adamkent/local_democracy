@@ -23,16 +23,22 @@ export default function VoteCardsPage() {
 
   const fetchVoteCards = async () => {
     try {
+      console.log('[VoteCardsPage] Fetching vote cards from:', `${import.meta.env.VITE_API_URL}/vote-cards`);
       const response = await fetch(`${import.meta.env.VITE_API_URL}/vote-cards`, {
         credentials: 'include',
       });
       
+      console.log('[VoteCardsPage] Response status:', response.status);
+      
       if (response.ok) {
         const data = await response.json();
+        console.log('[VoteCardsPage] Received vote cards:', data);
         setVoteCards(data);
+      } else {
+        console.error('[VoteCardsPage] Failed to fetch vote cards, status:', response.status);
       }
     } catch (error) {
-      console.error('Failed to fetch vote cards:', error);
+      console.error('[VoteCardsPage] Error fetching vote cards:', error);
     } finally {
       setLoading(false);
     }

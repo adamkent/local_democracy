@@ -6,7 +6,9 @@ export default function HomePage() {
   const navigate = useNavigate();
 
   const handleGetStarted = () => {
-    window.location.href = `${import.meta.env.VITE_API_URL}/auth/login`;
+    const authEndpoint = `${import.meta.env.VITE_API_URL}/auth/mock-login`;
+    console.log('[HomePage] Redirecting to auth endpoint:', authEndpoint);
+    window.location.href = authEndpoint;
   };
 
   return (

@@ -9,7 +9,9 @@ interface LayoutProps {
 
 export default function Layout({ children }: LayoutProps) {
   const handleLogin = () => {
-    window.location.href = `${import.meta.env.VITE_API_URL}/auth/login`;
+    const authEndpoint = `${import.meta.env.VITE_API_URL}/auth/mock-login`;
+    console.log('[Layout] Redirecting to auth endpoint:', authEndpoint);
+    window.location.href = authEndpoint;
   };
 
   return (
