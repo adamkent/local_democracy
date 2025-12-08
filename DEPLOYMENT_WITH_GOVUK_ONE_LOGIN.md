@@ -241,7 +241,8 @@ No trailing slash, correct port, correct path.
 - The postcode's council doesn't exist in your database
 - Create the council first:
   ```bash
-  docker-compose exec backend python -c "
+  # From backend/ directory:
+  python -c "
   from app.core.database import SessionLocal
   from app.models.council import Council
   db = SessionLocal()

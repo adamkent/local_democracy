@@ -139,8 +139,8 @@ MOCK_AUTH_ENABLED=true
 # 3. Start everything
 docker-compose up -d
 
-# 4. Run migrations
-docker-compose exec backend alembic upgrade head
+# 4. Run migrations (from backend/ directory)
+alembic upgrade head
 
 # 5. Access applications
 # Citizen app: http://localhost:3000
@@ -308,7 +308,7 @@ For production, you must:
 
 ### Immediate (To Get Running)
 1. Run `docker-compose up -d`
-2. Run migrations: `docker-compose exec backend alembic upgrade head`
+2. Run migrations: `cd backend && alembic upgrade head`
 3. Create sample councils (see GETTING_STARTED.md)
 4. Test authentication flow
 5. Create a test vote card

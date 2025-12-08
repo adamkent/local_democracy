@@ -48,21 +48,33 @@ This platform allows local councils to create voting matters (spending plans, co
 See [LOCAL_DEPLOYMENT.md](./LOCAL_DEPLOYMENT.md) for detailed setup instructions.
 
 ```bash
-# Clone the repository
-git clone <repository-url>
-cd local_democracy
-
-# Copy environment files
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-
-# Start all services
+# 1. Start database (Docker)
 docker-compose up -d
 
-# Run database migrations
-docker-compose exec backend alembic upgrade head
+# 2. Set up backend (Python)
+cd backend
+pip install -r requirements.txt --break-system-packages  # For Ubuntu/Debian
+cp .env.example .env
+mkdir -p alembic/versions
+alembic revision --autogenerate -m "Initial schema"
+alembic upgrade head
+# Seed councils (required for mock auth)
+python -c "from app.core.database import SessionLocal; from app.models.council import Council; db = SessionLocal(); db.add(Council(id='E08000015', name='Wirral', display_name='Wirral Council', primary_colour='#1d70b8')); db.commit()"
+uvicorn app.main:app --reload
 
-# Access the applications
+# 3. Set up frontend (new terminal)
+cd frontend
+npm install
+cp .env.example .env
+npm run dev
+
+# 4. Set up admin portal (new terminal)
+cd admin-portal
+npm install
+cp .env.example .env
+npm run dev
+
+# Access the applications:
 # Citizen app: http://localhost:3000
 # Admin portal: http://localhost:3001
 # API docs: http://localhost:8000/docs
@@ -81,7 +93,6 @@ local_democracy/
 │   │   ├── services/       # Business logic
 │   │   └── main.py         # Application entry point
 │   ├── alembic/            # Database migrations
-│   ├── tests/              # Backend tests
 │   ├── requirements.txt    # Python dependencies
 │   └── Dockerfile
 ├── frontend/               # Citizen voting app
@@ -133,9 +144,16 @@ The platform enforces strict separation between councils:
 
 ### Running Tests
 
+**Note**: Test files are not yet implemented. Testing frameworks (pytest, vitest) are installed and ready to use.
+
+To add tests, create:
+- `backend/tests/` directory for backend tests
+- `frontend/src/__tests__/` directory for frontend tests
+
+Once tests exist:
 ```bash
-# Backend tests
-docker-compose exec backend pytest
+# Backend tests (from backend/ directory)
+pytest
 
 # Frontend tests
 cd frontend && npm test
@@ -144,22 +162,24 @@ cd frontend && npm test
 ### Database Migrations
 
 ```bash
+# From backend/ directory:
+
 # Create a new migration
-docker-compose exec backend alembic revision --autogenerate -m "Description"
+alembic revision --autogenerate -m "Description"
 
 # Apply migrations
-docker-compose exec backend alembic upgrade head
+alembic upgrade head
 
 # Rollback
-docker-compose exec backend alembic downgrade -1
+alembic downgrade -1
 ```
 
 ## Documentation
 
-- [Local Deployment Guide](./LOCAL_DEPLOYMENT.md) - Detailed setup instructions
+- [Local Deployment Guide](./LOCAL_DEPLOYMENT.md) - Local setup with mock authentication
+- [Production Deployment Guide](./DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md) - Deploy with real GOV.UK One Login
+- [Project Summary](./PROJECT_SUMMARY.md) - Complete feature list and architecture
 - [API Documentation](http://localhost:8000/docs) - Interactive API docs (when running)
-- [Architecture Decision Records](./docs/adr/) - Key architectural decisions
-- [Security Model](./docs/SECURITY.md) - Security implementation details
 
 ## Contributing
 

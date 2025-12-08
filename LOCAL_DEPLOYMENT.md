@@ -1,6 +1,10 @@
 # Local Deployment Guide
 
-This guide will help you set up the Local Democracy Platform on your local machine for development and testing.
+Complete guide for running the Local Democracy Platform locally on your machine.
+
+**Architecture**: Only the database (PostgreSQL) and Redis run in Docker containers. The backend (FastAPI) and frontends (React) run directly on your host machine.
+
+> **Note**: This guide uses mock authentication for local testing. For production deployment with real GOV.UK One Login, see [DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md](./DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md).
 
 ## Prerequisites
 
@@ -10,22 +14,27 @@ This guide will help you set up the Local Democracy Platform on your local machi
    - Windows: [Download Docker Desktop](https://www.docker.com/products/docker-desktop)
    - Mac: [Download Docker Desktop](https://www.docker.com/products/docker-desktop)
    - Linux: Install Docker Engine and Docker Compose via your package manager
+   - **Purpose**: Runs PostgreSQL and Redis containers only
 
-2. **Git**
+2. **Python 3.11+**
+   - Windows: [Download Python](https://www.python.org/downloads/)
+   - Mac: `brew install python@3.11`
+   - Linux: `sudo apt-get install python3.11 python3-pip`
+   - **Purpose**: Runs the FastAPI backend
+
+3. **Node.js 18+**
+   - [Download Node.js](https://nodejs.org/)
+   - **Purpose**: Runs the React frontends (citizen app + admin portal)
+
+4. **Git**
    - Windows: [Download Git](https://git-scm.com/download/win)
    - Mac: `brew install git` or use Xcode Command Line Tools
-   - Linux: `sudo apt-get install git` (Debian/Ubuntu) or equivalent
-
-3. **Node.js 18+** (optional, for local frontend development without Docker)
-   - [Download Node.js](https://nodejs.org/)
-
-4. **Python 3.11+** (optional, for local backend development without Docker)
-   - [Download Python](https://www.python.org/downloads/)
+   - Linux: `sudo apt-get install git`
 
 ### System Requirements
 
 - **RAM**: Minimum 8GB (16GB recommended)
-- **Disk Space**: At least 5GB free
+- **Disk Space**: At least 2GB free
 - **OS**: Windows 10/11, macOS 11+, or modern Linux distribution
 
 ## Step-by-Step Setup
@@ -37,56 +46,156 @@ git clone <repository-url>
 cd local_democracy
 ```
 
-### 2. Configure Environment Variables
+### 2. Start Database & Redis (Docker)
 
-#### Backend Configuration
+```bash
+# Start PostgreSQL and Redis containers
+docker-compose up -d
+
+# Verify they're running
+docker-compose ps
+```
+
+You should see:
+```
+NAME                        STATUS
+local_democracy_db          Up (healthy)
+local_democracy_redis       Up (healthy)
+```
+
+### 3. Set Up Backend (Python/FastAPI)
+
+#### Install Python Dependencies
 
 ```bash
 cd backend
+
+# Install dependencies directly
+# Note: Ubuntu/Debian requires --break-system-packages flag
+pip install -r requirements.txt --break-system-packages
+```
+
+#### Configure Backend Environment
+
+```bash
 cp .env.example .env
 ```
 
-Edit `backend/.env` with your settings:
+Edit `backend/.env`:
 
 ```env
-# Database
-DATABASE_URL=postgresql://postgres:postgres@db:5432/local_democracy
-DATABASE_TEST_URL=postgresql://postgres:postgres@db:5432/local_democracy_test
+# Database (connects to Docker container on localhost)
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/local_democracy
+DATABASE_TEST_URL=postgresql://postgres:postgres@localhost:5432/local_democracy_test
+
+# Redis (connects to Docker container on localhost)
+REDIS_URL=redis://localhost:6379/0
 
 # Security
-SECRET_KEY=your-secret-key-change-this-in-production-min-32-chars
+SECRET_KEY=dev-secret-key-change-in-production-min-32-chars
+SESSION_SECRET_KEY=dev-session-key-change-in-production
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 
-# GOV.UK One Login (Integration Environment)
-GOVUK_CLIENT_ID=your_client_id_from_govuk_one_login
-GOVUK_CLIENT_SECRET=your_client_secret
+# Mock Authentication (LOCAL DEVELOPMENT ONLY)
+MOCK_AUTH_ENABLED=true
+MOCK_AUTH_USER_SUB=test-user-123
+MOCK_AUTH_EMAIL=test@example.com
+MOCK_AUTH_POSTCODE=CH46 1AA
+MOCK_AUTH_COUNCIL_ID=E08000015
+
+# GOV.UK One Login (not used with mock auth)
+GOVUK_CLIENT_ID=not-used-with-mock-auth
+GOVUK_CLIENT_SECRET=not-used-with-mock-auth
 GOVUK_ISSUER=https://oidc.integration.account.gov.uk/
 GOVUK_REDIRECT_URI=http://localhost:8000/auth/callback
 GOVUK_SCOPES=openid email phone address
 
-# Postcode Lookup
-# For local development, we use the free postcodes.io API
-# In production, use your own ONSPD dataset or OS Places API
+# Postcode Lookup (not called when mock auth is enabled)
 POSTCODE_API_URL=https://api.postcodes.io
 
-# CORS (allow frontend origins)
-CORS_ORIGINS=http://localhost:3000,http://localhost:3001
+# CORS (allow frontend origins - must be JSON arrays)
+CORS_ORIGINS=["http://localhost:3000","http://localhost:3001"]
 
 # Logging
 LOG_LEVEL=INFO
 ```
 
-**Important**: To get GOV.UK One Login credentials:
-1. Visit [GOV.UK One Login Integration Environment](https://docs.sign-in.service.gov.uk/)
-2. Register your service
-3. Obtain your `CLIENT_ID` and `CLIENT_SECRET`
-4. For local testing, you can use the GOV.UK One Login Simulator (see below)
+**Important**: With `MOCK_AUTH_ENABLED=true`, you don't need any external services. The mock user will be automatically logged in. No GOV.UK One Login credentials required.
 
-#### Frontend Configuration
+#### Run Database Migrations
 
 ```bash
-cd ../frontend
+# Still in backend/ directory
+
+# Create migrations directory if it doesn't exist
+mkdir -p alembic/versions
+
+# Generate initial migration
+alembic revision --autogenerate -m "Initial schema"
+
+# Apply migrations
+alembic upgrade head
+```
+
+#### Seed Sample Data
+
+Create sample councils:
+
+```bash
+python -c "
+from app.core.database import SessionLocal
+from app.models.council import Council
+
+db = SessionLocal()
+
+councils = [
+    Council(id='E08000015', name='Wirral', display_name='Wirral Council', primary_colour='#1d70b8'),
+    Council(id='E08000014', name='Sefton', display_name='Sefton Council', primary_colour='#00703c'),
+    Council(id='E08000012', name='Liverpool', display_name='Liverpool City Council', primary_colour='#912b88'),
+]
+
+for council in councils:
+    existing = db.query(Council).filter(Council.id == council.id).first()
+    if not existing:
+        db.add(council)
+
+db.commit()
+print('Sample councils created!')
+"
+```
+
+#### Start the Backend Server
+
+```bash
+# Still in backend/ directory
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+You should see:
+```
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process
+INFO:     Started server process
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+```
+
+**Leave this terminal running.** The backend is now live at http://localhost:8000
+
+Test it: http://localhost:8000/docs
+
+### 4. Set Up Frontend (React/Vite) - Citizen App
+
+Open a **new terminal** (keep backend running):
+
+```bash
+cd frontend
+
+# Install dependencies
+npm install
+
+# Configure environment
 cp .env.example .env
 ```
 
@@ -97,10 +206,33 @@ VITE_API_URL=http://localhost:8000
 VITE_APP_NAME=Local Democracy Platform
 ```
 
-#### Admin Portal Configuration
+#### Start the Frontend Dev Server
 
 ```bash
-cd ../admin-portal
+npm run dev
+```
+
+You should see:
+```
+VITE v5.0.8  ready in 500 ms
+
+➜  Local:   http://localhost:3000/
+➜  Network: use --host to expose
+```
+
+**Leave this terminal running.** The citizen app is now live at http://localhost:3000
+
+### 5. Set Up Admin Portal (React/Vite)
+
+Open **another new terminal** (keep backend and frontend running):
+
+```bash
+cd admin-portal
+
+# Install dependencies
+npm install
+
+# Configure environment
 cp .env.example .env
 ```
 
@@ -108,148 +240,71 @@ Edit `admin-portal/.env`:
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_APP_NAME=Council Admin Portal
+VITE_APP_NAME=Local Democracy Admin Portal
 ```
 
-### 3. Start the Services
-
-From the project root:
+#### Start the Admin Portal Dev Server
 
 ```bash
-docker-compose up -d
+npm run dev
 ```
 
-This will start:
-- PostgreSQL database (port 5432)
-- Backend API (port 8000)
-- Frontend citizen app (port 3000)
-- Admin portal (port 3001)
-- Redis cache (port 6379)
+You should see:
+```
+VITE v5.0.8  ready in 500 ms
 
-**First-time startup**: The initial build may take 5-10 minutes as Docker downloads base images and installs dependencies.
-
-### 4. Verify Services are Running
-
-```bash
-docker-compose ps
+➜  Local:   http://localhost:3001/
+➜  Network: use --host to expose
 ```
 
-You should see all services with status "Up":
+**Leave this terminal running.** The admin portal is now live at http://localhost:3001
 
-```
-NAME                    STATUS
-local_democracy_db      Up
-local_democracy_backend Up
-local_democracy_frontend Up
-local_democracy_admin   Up
-local_democracy_redis   Up
-```
+### 6. Access the Applications
 
-### 5. Run Database Migrations
+You now have everything running:
 
-```bash
-docker-compose exec backend alembic upgrade head
-```
-
-This creates all necessary database tables.
-
-### 6. Seed Initial Data (Optional)
-
-Load sample councils and test data:
-
-```bash
-docker-compose exec backend python -m app.scripts.seed_data
-```
-
-This creates:
-- Sample councils (Wirral, Sefton, Liverpool, Manchester)
-- Test admin users
-- Sample vote cards
-
-### 7. Access the Applications
-
-- **Citizen Voting App**: [http://localhost:3000](http://localhost:3000)
-- **Council Admin Portal**: [http://localhost:3001](http://localhost:3001)
-- **API Documentation**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **API Alternative Docs**: [http://localhost:8000/redoc](http://localhost:8000/redoc)
-
-## Using the GOV.UK One Login Simulator
-
-For local development without real GOV.UK credentials, use the simulator:
-
-### Option 1: Use the Official Simulator
-
-```bash
-# Clone the GOV.UK One Login examples
-git clone https://github.com/govuk-one-login/onboarding-examples.git
-cd onboarding-examples/clients/nodejs
-
-# Start the simulator
-docker-compose up
-```
-
-The simulator runs on `http://localhost:3000` and provides a mock OIDC provider.
-
-Update your `backend/.env`:
-
-```env
-GOVUK_ISSUER=http://localhost:3000/
-GOVUK_CLIENT_ID=test-client
-GOVUK_CLIENT_SECRET=test-secret
-```
-
-### Option 2: Mock Authentication (Development Only)
-
-For rapid local testing, the backend includes a mock auth mode:
-
-In `backend/.env`:
-
-```env
-MOCK_AUTH_ENABLED=true
-MOCK_AUTH_USER_SUB=test-user-123
-MOCK_AUTH_POSTCODE=CH46 1AA
-```
-
-**Warning**: Never enable mock auth in production!
+- **Database**: Docker container (postgres:5432)
+- **Redis**: Docker container (redis:6379)
+- **Backend API**: http://localhost:8000 (Python/FastAPI)
+- **Citizen App**: http://localhost:3000 (React/Vite)
+- **Admin Portal**: http://localhost:3001 (React/Vite)
+- **API Docs**: http://localhost:8000/docs (Swagger UI)
 
 ## Development Workflow
 
 ### Making Code Changes
 
-#### Backend Changes
+All services use hot-reload - changes are reflected immediately:
 
-The backend uses volume mounts, so changes are reflected immediately with hot-reload:
+#### Backend Changes
 
 1. Edit files in `backend/app/`
 2. Save the file
-3. FastAPI automatically reloads
-4. Check logs: `docker-compose logs -f backend`
+3. Uvicorn automatically reloads
+4. Check terminal for any errors
 
 #### Frontend Changes
-
-Frontend also uses hot-reload:
 
 1. Edit files in `frontend/src/` or `admin-portal/src/`
 2. Save the file
 3. Vite automatically rebuilds
 4. Browser refreshes automatically
-5. Check logs: `docker-compose logs -f frontend`
 
 ### Running Tests
 
-**Note**: Test files are not yet implemented. The testing frameworks (pytest, vitest) are installed and ready to use.
+**Note**: Test files are not yet implemented. Testing frameworks (pytest, vitest) are installed and ready to use.
 
-To add tests:
-- Backend: Create `backend/tests/` directory and add test files
-- Frontend: Create `frontend/src/__tests__/` directory and add test files
+To add tests, create:
+- `backend/tests/` directory for backend tests
+- `frontend/src/__tests__/` directory for frontend tests
 
-Once tests exist, run them with:
+Once tests exist:
 ```bash
-# Backend
-docker-compose exec backend pytest
+# Backend tests (from backend/ directory)
+pytest
 
-# Frontend
-docker-compose exec frontend npm test
+# Frontend tests
+cd frontend && npm test
 ```
 
 ### Database Management
@@ -259,162 +314,64 @@ docker-compose exec frontend npm test
 After modifying models in `backend/app/models/`:
 
 ```bash
-docker-compose exec backend alembic revision --autogenerate -m "Add new field to vote_cards"
+cd backend
+alembic revision --autogenerate -m "Add new field to vote_cards"
 ```
-
-Review the generated migration in `backend/alembic/versions/` before applying.
 
 #### Apply Migrations
 
 ```bash
-docker-compose exec backend alembic upgrade head
+alembic upgrade head
 ```
 
 #### Rollback Migration
 
 ```bash
-# Rollback one migration
-docker-compose exec backend alembic downgrade -1
+alembic downgrade -1
+```
 
-# Rollback to specific version
-docker-compose exec backend alembic downgrade <revision_id>
+#### View Migration History
+
+```bash
+alembic history
 ```
 
 #### Access Database Directly
 
 ```bash
+# Connect to PostgreSQL
 docker-compose exec db psql -U postgres -d local_democracy
-```
 
-Useful SQL commands:
-
-```sql
--- List all tables
-\dt
-
--- Describe a table
-\d vote_cards
-
--- View councils
+# Run SQL queries
 SELECT * FROM councils;
-
--- View users
-SELECT id, email, council_id, role FROM users;
-
--- Exit
-\q
+SELECT * FROM users;
 ```
 
-### Viewing Logs
+## How Mock Authentication Works
 
-```bash
-# All services
-docker-compose logs -f
+With `MOCK_AUTH_ENABLED=true`, the backend bypasses all external authentication:
 
-# Specific service
-docker-compose logs -f backend
-docker-compose logs -f frontend
+1. No calls to GOV.UK One Login
+2. No calls to postcodes.io API
+3. User is automatically logged in with the configured postcode and council
+4. Perfect for local development - works completely offline
 
-# Last 100 lines
-docker-compose logs --tail=100 backend
-```
-
-## Troubleshooting
-
-### Port Already in Use
-
-If you see "port is already allocated":
-
-```bash
-# Find what's using the port (example for port 8000)
-# Windows
-netstat -ano | findstr :8000
-
-# Mac/Linux
-lsof -i :8000
-
-# Kill the process or change the port in docker-compose.yml
-```
-
-### Database Connection Errors
-
-```bash
-# Restart the database
-docker-compose restart db
-
-# Check database logs
-docker-compose logs db
-
-# Recreate the database container
-docker-compose down
-docker-compose up -d db
-```
-
-### Frontend Won't Load
-
-```bash
-# Rebuild frontend container
-docker-compose build frontend
-docker-compose up -d frontend
-
-# Check for errors
-docker-compose logs frontend
-```
-
-### Backend API Errors
-
-```bash
-# Check backend logs
-docker-compose logs backend
-
-# Restart backend
-docker-compose restart backend
-
-# Rebuild if dependencies changed
-docker-compose build backend
-docker-compose up -d backend
-```
-
-### Clear Everything and Start Fresh
-
-```bash
-# Stop all containers
-docker-compose down
-
-# Remove volumes (WARNING: deletes all data)
-docker-compose down -v
-
-# Remove images
-docker-compose down --rmi all
-
-# Rebuild and restart
-docker-compose up -d --build
-```
+**Warning**: Never enable mock auth in production! For production deployment with real GOV.UK One Login, see [DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md](./DEPLOYMENT_WITH_GOVUK_ONE_LOGIN.md).
 
 ## Testing the Authentication Flow
 
-### With Real GOV.UK One Login
-
-1. Register your service at [GOV.UK One Login](https://docs.sign-in.service.gov.uk/)
-2. Add your credentials to `backend/.env`
-3. Visit `http://localhost:3000`
-4. Click "Sign in with GOV.UK One Login"
-5. Complete the authentication flow
-6. You'll be redirected back with your council assigned
-
-### With Mock Authentication
-
-1. Enable mock auth in `backend/.env`
-2. Visit `http://localhost:3000`
-3. Click "Sign in" (bypasses real auth)
-4. You'll be logged in as the mock user with the specified postcode
+1. Ensure `MOCK_AUTH_ENABLED=true` in `backend/.env`
+2. Visit http://localhost:3000
+3. Click "Sign in" 
+4. You'll be automatically logged in as the mock user with the specified postcode and council
+5. No external services are called - works completely offline
 
 ## Testing Council Isolation
 
 To test that users can only see their council's data:
 
 1. Change `MOCK_AUTH_COUNCIL_ID` in `backend/.env` to a different council (e.g., `E08000014` for Sefton)
-2. Restart backend: `docker-compose restart backend`
+2. Stop uvicorn (CTRL+C) and restart: `uvicorn app.main:app --reload`
 3. Clear your browser cookies
 4. Sign in again
 5. You should only see vote cards for the new council
@@ -424,11 +381,71 @@ Check audit logs:
 docker-compose exec db psql -U postgres -d local_democracy -c "SELECT * FROM audit_log ORDER BY timestamp DESC LIMIT 10;"
 ```
 
+## Troubleshooting
+
+### Backend Won't Start
+
+**Error**: `ModuleNotFoundError: No module named 'fastapi'`
+- **Fix**: Install dependencies:
+  ```bash
+  cd backend
+  pip install -r requirements.txt --break-system-packages
+  ```
+
+**Error**: `sqlalchemy.exc.OperationalError: could not connect to server`
+- **Fix**: Database container not running:
+  ```bash
+  docker-compose up -d
+  docker-compose ps  # Check status
+  ```
+
+### Frontend Won't Start
+
+**Error**: `command not found: npm`
+- **Fix**: Install Node.js from https://nodejs.org/
+
+**Error**: `EADDRINUSE: address already in use :::3000`
+- **Fix**: Port 3000 is already in use. Either:
+  - Stop the other process using port 3000
+  - Or run on different port: `npm run dev -- --port 3002`
+
+### Database Connection Issues
+
+**Error**: `FATAL: password authentication failed`
+- **Fix**: Check `DATABASE_URL` in `backend/.env` matches docker-compose.yml credentials
+
+**Error**: `Connection refused`
+- **Fix**: Ensure Docker containers are running:
+  ```bash
+  docker-compose ps
+  docker-compose logs db
+  ```
+
+### Clean Restart
+
+If things get messy:
+
+```bash
+# Stop all services
+# CTRL+C in all terminal windows running uvicorn/npm
+
+# Stop and remove Docker containers
+docker-compose down
+
+# Remove database volume (WARNING: deletes all data)
+docker-compose down -v
+
+# Start fresh
+docker-compose up -d
+cd backend && alembic upgrade head
+# Then start backend, frontend, admin again
+```
+
 ## Next Steps
 
 Once you have the platform running locally:
 
-1. **Explore the API**: Visit `http://localhost:8000/docs` for interactive API documentation
+1. **Explore the API**: Visit http://localhost:8000/docs for interactive API documentation
 2. **Create a Vote**: Log into the admin portal and create your first vote card
 3. **Cast a Vote**: Use the citizen app to vote on the issue
 4. **View Analytics**: Check the admin dashboard for participation metrics
@@ -439,24 +456,22 @@ Once you have the platform running locally:
 
 If you encounter issues:
 
-1. Check the logs: `docker-compose logs -f`
-2. Verify environment variables are set correctly
+1. Check the logs:
+   - Backend: Look at the uvicorn terminal output
+   - Frontend: Look at the npm terminal output
+   - Database: `docker-compose logs db`
+2. Verify environment variables are set correctly in `.env` files
 3. Ensure Docker has enough resources (Settings → Resources)
 4. Review the [Troubleshooting](#troubleshooting) section above
-5. Open an issue on GitHub with:
-   - Error messages
-   - Docker logs
-   - Steps to reproduce
 
 ## Development Tips
 
-- **Use Docker Compose profiles** for running only specific services
-- **Enable debug logging** in development: `LOG_LEVEL=DEBUG`
+- **Use separate terminals** for backend, frontend, and admin - easier to see logs
+- **Enable debug logging** in development: `LOG_LEVEL=DEBUG` in backend/.env
 - **Use the API docs** at `/docs` for testing endpoints
-- **Install pre-commit hooks** to catch issues early
 - **Keep dependencies updated** regularly
 - **Write tests** for all new features
-- **Follow UK English** in all user-facing text
+- **Follow British English** in all user-facing text
 
 ---
 
